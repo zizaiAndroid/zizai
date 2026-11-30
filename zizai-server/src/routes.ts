@@ -6,13 +6,25 @@ import type { Services } from './services.ts';
 import { interpretSubscription, type SubscriptionFacts } from './subscription.ts';
 
 const MAX_CHAT_BODY_BYTES = 1024 * 1024;
+const MAX_CHAT_MESSAGES = 64;
+const CHAT_ROLES = new Set(['system', 'user', 'assistant']);
 
 // ----- identity -------------------------------------------------------------------------------------
 
-/** `GET /v1/install/nonce` */
-export async function handleNonce(s: Services): Promise<Response> {
-  return json({ nonce: await issueNonce(s.secret, s.now()) });
+/** `GET /v1/install/nonce?device=<deviceHash>` — the nonce is bound to that device (see [issueNonce]). */
+export async function handleNonce(request: Request, s: Services): Promise<Response> {
+  const deviceHash = new URL(request.url).searchParams.get('device')?.trim().toLowerCase() ?? '';
+  if (!isDeviceHash(deviceHash)) return apiError(400, 'device must be 64 hex characters.', ErrorCode.BAD_REQUEST);
+  return json({ nonce: await issueNonce(s.secret, s.now(), deviceHash) });
 }
+
+/** SHA-256 hex, and not the hash of an empty ANDROID_ID, which every device without one would share. */
+function isDeviceHash(value: string): boolean {
+  return /^[0-9a-f]{64}$/.test(value) && value !== EMPTY_DEVICE_HASH;
+}
+
+/** SHA-256 of `"zizai:"`, what the app sends when ANDROID_ID is blank. */
+const EMPTY_DEVICE_HASH = '079ea3ab84a725abd543a341b443fe4378090efac7f71e6955997ee0c0b011d2';
 
 /**
  * `POST /v1/install` — find or create this device's account and hand out a token.
@@ -25,10 +37,10 @@ export async function handleInstall(request: Request, s: Services): Promise<Resp
   if (!body) return apiError(400, 'Request is not valid JSON.', ErrorCode.BAD_REQUEST);
   const nonce = body.nonce?.trim() ?? '';
   const deviceHash = body.deviceHash?.trim().toLowerCase() ?? '';
-  if (!/^[0-9a-f]{64}$/.test(deviceHash)) return apiError(400, 'deviceHash must be 64 hex characters.', ErrorCode.BAD_REQUEST);
+  if (!isDeviceHash(deviceHash)) return apiError(400, 'deviceHash must be 64 hex characters.', ErrorCode.BAD_REQUEST);
 
   const now = s.now();
-  const nonceCheck = await verifyNonce(s.secret, nonce, now, s.settings.nonceTtlMs);
+  const nonceCheck = await verifyNonce(s.secret, nonce, deviceHash, now, s.settings.nonceTtlMs);
   if (!nonceCheck.ok) return apiError(400, 'The install nonce is not valid. Ask for a new one.', ErrorCode.BAD_NONCE);
 
   const integrityToken = body.integrityToken?.trim() ?? '';
@@ -260,19 +272,32 @@ export async function handleChat(request: Request, s: Services): Promise<Respons
   const session = await authenticate(request, s);
   if (!session) return invalidToken();
 
-  const declared = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_CHAT_BODY_BYTES) return tooLong();
-  const payload = await readJson<{
+  // The cap is counted while reading: a chunked body has no Content-Length to check up front.
+  const raw = await readCapped(request, MAX_CHAT_BODY_BYTES);
+  if (raw === null) return tooLong();
+  let payload: {
     messages?: Array<{ role?: string; content?: unknown }>;
     max_tokens?: number;
     max_completion_tokens?: number;
     temperature?: number;
-  }>(request);
-  if (!payload) return apiError(400, 'Request is not valid JSON.', ErrorCode.BAD_REQUEST);
-  const messages = Array.isArray(payload.messages) ? payload.messages : [];
-  if (messages.length === 0) return apiError(400, 'Field "messages" is missing.', ErrorCode.BAD_REQUEST);
+  } | null;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload !== 'object') return apiError(400, 'Request is not valid JSON.', ErrorCode.BAD_REQUEST);
+  const given = Array.isArray(payload.messages) ? payload.messages : [];
+  if (given.length === 0) return apiError(400, 'Field "messages" is missing.', ErrorCode.BAD_REQUEST);
+  if (given.length > MAX_CHAT_MESSAGES) return tooLong();
+  // Text only, in the three roles the app uses: images, audio and tool calls are never forwarded, so
+  // nothing reaches the model that the token estimate did not count.
+  if (given.some((m) => !m || !CHAT_ROLES.has(String(m.role)))) {
+    return apiError(400, 'Each message needs a role of system, user or assistant.', ErrorCode.BAD_REQUEST);
+  }
+  const messages = given.map((m) => ({ role: String(m.role), content: textOf(m.content) }));
 
-  const tokensIn = messages.reduce((sum, m) => sum + estimateTokens(textOf(m.content)), 0);
+  const tokensIn = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
   if (tokensIn > s.settings.maxInputTokens) return tooLong();
 
   const plan = await planOf(s, session.accountId);
@@ -288,7 +313,7 @@ export async function handleChat(request: Request, s: Services): Promise<Respons
 
   const body: Record<string, unknown> = {
     model: s.settings.chatModel,
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
+    messages,
     max_completion_tokens: maxOut,
     reasoning_effort: 'low',
     stream: false,
@@ -460,10 +485,40 @@ async function readJson<T>(request: Request): Promise<T | null> {
   }
 }
 
+/** A request body as text, or null once it passes [limit] bytes. */
+async function readCapped(request: Request, limit: number): Promise<string | null> {
+  const declared = Number(request.headers.get('content-length') ?? NaN);
+  if (Number.isFinite(declared) && declared > limit) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
-    return content.map((part) => (part && typeof part === 'object' && 'text' in part ? String((part as { text: unknown }).text) : '')).join(' ');
+    return content
+      .filter((part) => part && typeof part === 'object' && (part as { type?: unknown }).type === 'text')
+      .map((part) => String((part as { text?: unknown }).text ?? ''))
+      .join(' ');
   }
   return '';
 }

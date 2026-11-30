@@ -66,7 +66,7 @@ export default {
     if (!env.SERVER_SECRET) return apiError(503, 'The server is not configured.', 'not_configured', 'server_error');
 
     const s = services(env, ctx);
-    if (method === 'GET' && path === '/v1/install/nonce') return handleNonce(s);
+    if (method === 'GET' && path === '/v1/install/nonce') return handleNonce(request, s);
     if (method === 'POST' && path === '/v1/install') return handleInstall(request, s);
     if (method === 'GET' && path === '/v1/account') return handleAccount(request, s);
     if (method === 'POST' && path === '/v1/account/delete') return handleDelete(request, s);

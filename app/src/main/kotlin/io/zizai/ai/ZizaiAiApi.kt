@@ -55,7 +55,9 @@ object ZizaiAiApi {
             .build()
     }
 
-    suspend fun nonce(): String = call<NonceReply>(Request.Builder().url("$base/install/nonce").get().build()).nonce
+    /** A Play Integrity nonce bound to [deviceHash]: the install it is good for is this device's only. */
+    suspend fun nonce(deviceHash: String): String =
+        call<NonceReply>(Request.Builder().url("$base/install/nonce?device=$deviceHash").get().build()).nonce
 
     suspend fun install(nonce: String, integrityToken: String, deviceHash: String): Installed {
         val body = json.encodeToString(InstallRequest(nonce, integrityToken.ifBlank { null }, deviceHash))

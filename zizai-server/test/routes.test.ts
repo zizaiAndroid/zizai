@@ -17,7 +17,7 @@ import { NOW, get, goodVerdict, post, world, type World } from './fakes.ts';
 const DEVICE = 'a'.repeat(64);
 
 async function install(w: World, device = DEVICE): Promise<{ token: string; accountId: string }> {
-  const { nonce } = (await (await handleNonce(w.s)).json()) as { nonce: string };
+  const { nonce } = (await (await handleNonce(get(`/v1/install/nonce?device=${device}`), w.s)).json()) as { nonce: string };
   w.google.integrity = goodVerdict(nonce, w.clock.now);
   const response = await handleInstall(post('/v1/install', { nonce, integrityToken: 'it', deviceHash: device }), w.s);
   assert.equal(response.status, 200, await response.clone().text());
@@ -50,11 +50,11 @@ test('install: verified device gets an account; reinstall finds the same one', a
 
 test('install: a failed verdict or a bad nonce is refused', async () => {
   const w = world();
-  const { nonce } = (await (await handleNonce(w.s)).json()) as { nonce: string };
+  const { nonce } = (await (await handleNonce(get(`/v1/install/nonce?device=${DEVICE}`), w.s)).json()) as { nonce: string };
   w.google.integrity = { ...goodVerdict(nonce), appIntegrity: { appRecognitionVerdict: 'UNEVALUATED' } };
   let r = await handleInstall(post('/v1/install', { nonce, integrityToken: 'it', deviceHash: DEVICE }), w.s);
   assert.equal(r.status, 403);
-  r = await handleInstall(post('/v1/install', { nonce: 'forged.nonce.x', integrityToken: 'it', deviceHash: DEVICE }), w.s);
+  r = await handleInstall(post('/v1/install', { nonce: 'forged', integrityToken: 'it', deviceHash: DEVICE }), w.s);
   assert.equal(r.status, 400);
   r = await handleInstall(post('/v1/install', { nonce, deviceHash: DEVICE }), w.s);
   assert.equal(r.status, 403, 'no integrity token, not in dev mode');
@@ -63,7 +63,7 @@ test('install: a failed verdict or a bad nonce is refused', async () => {
 
 test('install: dev mode accepts a missing integrity token, but still checks one that is sent', async () => {
   const w = world({ DEV_ALLOW_UNVERIFIED_INSTALL: 'true' });
-  const { nonce } = (await (await handleNonce(w.s)).json()) as { nonce: string };
+  const { nonce } = (await (await handleNonce(get(`/v1/install/nonce?device=${DEVICE}`), w.s)).json()) as { nonce: string };
   const r = await handleInstall(post('/v1/install', { nonce, deviceHash: DEVICE }), w.s);
   assert.equal(r.status, 200);
   w.google.integrity = {};
@@ -238,4 +238,26 @@ test('delete: with the token, or with the account ID from the web page', async (
   assert.equal((await handleDeleteById(post('/v1/account/delete-by-id', { accountId: 'not-an-id' }), w.s)).status, 400);
   assert.equal((await handleDeleteById(post('/v1/account/delete-by-id', { accountId: b.accountId }), w.s)).status, 200);
   assert.equal(await w.store.accountExists(b.accountId), false);
+});
+
+test('install: a nonce asked for by one device installs no other', async () => {
+  const w = world();
+  const { nonce } = (await (await handleNonce(get(`/v1/install/nonce?device=${DEVICE}`), w.s)).json()) as { nonce: string };
+  w.google.integrity = goodVerdict(nonce, w.clock.now);
+  const r = await handleInstall(post('/v1/install', { nonce, integrityToken: 'it', deviceHash: 'b'.repeat(64) }), w.s);
+  assert.equal(r.status, 400);
+  assert.equal((await handleNonce(get('/v1/install/nonce'), w.s)).status, 400, 'the device is required');
+  const blank = '079ea3ab84a725abd543a341b443fe4378090efac7f71e6955997ee0c0b011d2';
+  assert.equal((await handleNonce(get(`/v1/install/nonce?device=${blank}`), w.s)).status, 400, 'no shared account for a blank ANDROID_ID');
+});
+
+test('chat: only text reaches the model, and roles are checked', async () => {
+  const w = world();
+  const { token } = await install(w);
+  const parts = [{ type: 'text', text: 'fix' }, { type: 'image_url', image_url: { url: 'http://169.254.169.254/' } }];
+  const r = await handleChat(post('/v1/chat/completions', { messages: [{ role: 'user', content: parts }] }, token), w.s);
+  assert.equal(r.status, 200);
+  assert.deepEqual(w.upstream.chats.at(-1)!.messages, [{ role: 'user', content: 'fix' }]);
+  const bad = await handleChat(post('/v1/chat/completions', { messages: [{ role: 'tool', content: 'x' }] }, token), w.s);
+  assert.equal(bad.status, 400);
 });

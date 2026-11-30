@@ -1199,7 +1199,7 @@ place of an API key.
 
 **Identity: one anonymous account per device.** No sign-in, no email.
 
-1. The app asks `GET /v1/install/nonce` for a short-lived, server-signed nonce.
+1. The app asks `GET /v1/install/nonce?device=<deviceHash>` for a short-lived, server-signed nonce, bound to that device hash (base64url of timestamp, random bytes and an HMAC over both plus the hash; no separators, which Play Integrity rejects).
 2. It requests a **Play Integrity** token for that nonce and posts it to `POST /v1/install`, together
    with a SHA-256 of the app-scoped `ANDROID_ID`.
 3. The server decodes the token with Google's Play Integrity API and accepts only: `requestPackageName`
@@ -1259,7 +1259,7 @@ people who have uninstalled (Play requires this for apps with accounts).
 | Method and path | Auth | What it does |
 |---|---|---|
 | `GET /health` | — | Liveness |
-| `GET /v1/install/nonce` | — | Signed nonce for Play Integrity |
+| `GET /v1/install/nonce?device=` | — | Signed, device-bound nonce for Play Integrity |
 | `POST /v1/install` | Integrity token | Find or create the device account, issue a token |
 | `GET /v1/account` | Bearer | Plan, Pro expiry, this month's use and limits |
 | `POST /v1/subscription` | Bearer | Verify a Play subscription and attach it |

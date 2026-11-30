@@ -103,9 +103,10 @@ object ZizaiAi {
     /** Installs this device's account, or returns the stored one if another caller got there first. */
     suspend fun install(): ProviderAccount = installing.withLock {
         account().takeIf { it.apiKey.isNotBlank() }?.let { return@withLock it }
-        val nonce = ZizaiAiApi.nonce()
+        val device = deviceHash()
+        val nonce = ZizaiAiApi.nonce(device)
         val integrityToken = integrityToken(nonce)
-        val installed = ZizaiAiApi.install(nonce, integrityToken, deviceHash())
+        val installed = ZizaiAiApi.install(nonce, integrityToken, device)
         store { it.copy(apiKey = installed.token, walletId = installed.accountId) }
         ZizaiPro.update(installed.status)
         account()
@@ -196,6 +197,8 @@ object ZizaiAi {
     @SuppressLint("HardwareIds")
     private fun deviceHash(): String {
         val id = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+        // Without an ID every such device would hash alike and share one account; the server refuses it.
+        check(id.isNotBlank()) { "This device has no Android ID" }
         val digest = MessageDigest.getInstance("SHA-256").digest("zizai:$id".toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }

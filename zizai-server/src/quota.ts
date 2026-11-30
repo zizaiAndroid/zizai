@@ -91,8 +91,10 @@ export function decide(
   const perMinute = plan === 'free' ? settings.freePerMinute : usage.slowed ? settings.slowedPerMinute : settings.proPerMinute;
 
   if (recent.length >= perMinute) {
-    const oldest = Math.min(...recent);
-    recent.push(now);
+    // A refused request is not recorded: otherwise a client that waits out Retry-After and asks again
+    // can find the window still full, and a flood grows the list without bound. Hits are pushed in
+    // time order, so the oldest is first.
+    const oldest = recent[0]!;
     return {
       decision: { ok: false, reason: 'rate_limited', usage, retryAfterSeconds: Math.max(1, Math.ceil((oldest + 60_000 - now) / 1000)) },
       state,
@@ -132,7 +134,11 @@ export function audioCostMicros(settings: Settings, seconds: number): number {
 
 /** About four characters per token: only used to turn away absurd inputs and to reserve budget. */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+  // About four characters a token for Latin text, but a Han, kana or hangul character is a token or
+  // more on its own: counting those at a quarter would let 4x the input past the cap.
+  const wide = text.match(/[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]|[\u{20000}-\u{3FFFF}]/gu)?.length ?? 0;
+  const astral = text.match(/[\u{20000}-\u{3FFFF}]/gu)?.length ?? 0; // two UTF-16 units each
+  return wide + Math.ceil((text.length - wide - astral) / 4);
 }
 
 /** The day's spend ceiling, as plain state for the global guard. */

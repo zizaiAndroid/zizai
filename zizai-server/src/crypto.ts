@@ -19,32 +19,42 @@ export function newToken(): string {
 }
 
 /**
- * A nonce for Play Integrity: `<issuedAt>.<random>.<hmac>`, base64url throughout, which is the
- * alphabet Play Integrity requires (URL-safe, no wrap, no padding).
+ * A nonce for Play Integrity: base64url of `issuedAt (8 bytes) || random (16) || HMAC (16)`, 40 bytes
+ * in all. Play Integrity wants URL-safe base64 with no wrap or padding, 16 to 500 bytes decoded, so
+ * the parts are packed as bytes, never joined with a separator.
  *
- * Stateless: the signature proves the server issued it, the timestamp bounds its life. It can be
- * replayed within that window, but only together with an integrity token Google issued for it, on
- * the same device, which gains nothing: the install it buys is the one already there.
+ * The HMAC covers the device hash the app asked for it with, so an integrity token Google issued for
+ * one device's nonce can't install any other device: replaying it within the window only lands on
+ * the same account again. Stateless: the signature proves the server issued it, the timestamp bounds
+ * its life.
  */
-export async function issueNonce(secret: string, now: number): Promise<string> {
-  const body = `${now.toString(36)}.${base64url(crypto.getRandomValues(new Uint8Array(16)))}`;
-  const signature = (await hmacHex(secret, `nonce:${body}`)).slice(0, 32);
-  return `${body}.${signature}`;
+export async function issueNonce(secret: string, now: number, deviceHash: string): Promise<string> {
+  const head = new Uint8Array(24);
+  new DataView(head.buffer).setBigUint64(0, BigInt(now));
+  head.set(crypto.getRandomValues(new Uint8Array(16)), 8);
+  const out = new Uint8Array(40);
+  out.set(head, 0);
+  out.set(await nonceMac(secret, head, deviceHash), 24);
+  return base64url(out);
 }
 
 export type NonceCheck = { ok: true } | { ok: false; reason: 'malformed' | 'signature' | 'expired' };
 
-export async function verifyNonce(secret: string, nonce: string, now: number, ttlMs: number): Promise<NonceCheck> {
-  const parts = nonce.split('.');
-  if (parts.length !== 3) return { ok: false, reason: 'malformed' };
-  const [issued, random, signature] = parts as [string, string, string];
-  const expected = (await hmacHex(secret, `nonce:${issued}.${random}`)).slice(0, 32);
-  if (!timingSafeEqual(expected, signature)) return { ok: false, reason: 'signature' };
-  const issuedAt = parseInt(issued, 36);
-  if (!Number.isFinite(issuedAt) || issuedAt > now + 60_000 || now - issuedAt > ttlMs) {
-    return { ok: false, reason: 'expired' };
-  }
+export async function verifyNonce(secret: string, nonce: string, deviceHash: string, now: number, ttlMs: number): Promise<NonceCheck> {
+  const bytes = /^[A-Za-z0-9_-]{54}$/.test(nonce) ? unbase64url(nonce) : null;
+  if (!bytes || bytes.length !== 40) return { ok: false, reason: 'malformed' };
+  const head = bytes.subarray(0, 24);
+  const expected = hex(await nonceMac(secret, head, deviceHash));
+  if (!timingSafeEqual(expected, hex(bytes.subarray(24)))) return { ok: false, reason: 'signature' };
+  const issuedAt = Number(new DataView(head.buffer, head.byteOffset, 8).getBigUint64(0));
+  if (issuedAt > now + 60_000 || now - issuedAt > ttlMs) return { ok: false, reason: 'expired' };
   return { ok: true };
+}
+
+async function nonceMac(secret: string, head: Uint8Array, deviceHash: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const message = new Uint8Array([...encoder.encode('nonce:'), ...head, ...encoder.encode(`:${deviceHash}`)]);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, message)).subarray(0, 16);
 }
 
 export function timingSafeEqual(a: string, b: string): boolean {
@@ -58,6 +68,11 @@ export function base64url(bytes: Uint8Array): string {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function unbase64url(text: string): Uint8Array {
+  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
 function hex(bytes: Uint8Array): string {

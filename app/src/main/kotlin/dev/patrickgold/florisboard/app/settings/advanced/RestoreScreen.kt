@@ -97,7 +97,7 @@ import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.lib.FlorisLocale
 
 object Restore {
-    const val MIN_VERSION_CODE = 64
+    const val MIN_VERSION_CODE = 1 // ZIZAI-HOOK: Zizai's own versionCode starts at 1 (zizai.properties); upstream's 64 refused every Zizai backup
     // Dictate's own application id (base, without the .debug/.beta variant suffixes) — a backup whose
     // metadata package starts with this is a genuine Dictate backup, not a "third-party" one. Was still
     // the upstream FlorisBoard id after the fork, which made every Dictate backup falsely warn.

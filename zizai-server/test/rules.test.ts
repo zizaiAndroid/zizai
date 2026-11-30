@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { issueNonce, verifyNonce } from '../src/crypto.ts';
 import { judgeIntegrity } from '../src/integrity.ts';
-import { audioCostMicros, chatCostMicros, decide, emptyState, monthOf, nextMonthStart, reserveSpend, rollOver } from '../src/quota.ts';
+import { audioCostMicros, chatCostMicros, decide, estimateTokens, emptyState, monthOf, nextMonthStart, reserveSpend, rollOver } from '../src/quota.ts';
 import { settingsFrom } from '../src/settings.ts';
 import { interpretSubscription } from '../src/subscription.ts';
 import { NOW, goodVerdict } from './fakes.ts';
@@ -32,13 +32,23 @@ test('a new month starts from zero', () => {
   assert.notEqual(next.month, used.month);
 });
 
-test('rate limit counts refused requests too', () => {
+test('rate limit: refused requests are not recorded, so Retry-After is honest', () => {
   let hits: number[] = [];
   const state = emptyState(NOW);
   for (let i = 0; i < settings.freePerMinute; i++) hits = decide(state, hits, 'action', 'free', settings, NOW + i).hits;
-  const r = decide(state, hits, 'action', 'free', settings, NOW + 100);
+  let r = decide(state, hits, 'action', 'free', settings, NOW + 100);
   assert.equal(!r.decision.ok && r.decision.reason, 'rate_limited');
-  assert.ok(!r.decision.ok && (r.decision.retryAfterSeconds ?? 0) >= 1);
+  const retryAfter = (!r.decision.ok && r.decision.retryAfterSeconds) || 0;
+  assert.ok(retryAfter >= 1);
+  for (let i = 0; i < 1000; i++) r = decide(state, r.hits, 'action', 'free', settings, NOW + 200 + i);
+  assert.equal(r.hits.length, settings.freePerMinute, 'a flood does not grow the list');
+  assert.equal(decide(state, r.hits, 'action', 'free', settings, NOW + 100 + retryAfter * 1000).decision.ok, true);
+});
+
+test('token estimate counts Han characters one each', () => {
+  assert.equal(estimateTokens('abcd'), 1);
+  assert.equal(estimateTokens('你好世界'), 4);
+  assert.equal(estimateTokens('\u{20000}'), 1);
 });
 
 test('pro is never blocked by the monthly count, only slowed above fair use', () => {
@@ -71,13 +81,19 @@ test('daily spend ceiling refuses past the budget and resets the next day', () =
   assert.equal(reserveSpend({ ...full.state, killed: true }, 1, 20, NOW + 86_400_000).ok, false, 'the kill switch survives the day');
 });
 
-test('nonce: valid, tampered, expired', async () => {
-  const nonce = await issueNonce('k', NOW);
-  assert.deepEqual(await verifyNonce('k', nonce, NOW + 1000, 600_000), { ok: true });
-  assert.equal((await verifyNonce('other', nonce, NOW, 600_000)).ok, false);
-  assert.equal((await verifyNonce('k', nonce.replace(/.$/, (c) => (c === 'a' ? 'b' : 'a')), NOW, 600_000)).ok, false);
-  assert.deepEqual(await verifyNonce('k', nonce, NOW + 700_000, 600_000), { ok: false, reason: 'expired' });
-  assert.match(nonce, /^[A-Za-z0-9_.-]+$/, 'URL-safe, as Play Integrity requires');
+test('nonce: valid, tampered, expired, other device', async () => {
+  const device = 'a'.repeat(64);
+  const nonce = await issueNonce('k', NOW, device);
+  assert.deepEqual(await verifyNonce('k', nonce, device, NOW + 1000, 600_000), { ok: true });
+  assert.equal((await verifyNonce('other', nonce, device, NOW, 600_000)).ok, false);
+  assert.equal((await verifyNonce('k', nonce.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), device, NOW, 600_000)).ok, false);
+  assert.deepEqual(await verifyNonce('k', nonce, device, NOW + 700_000, 600_000), { ok: false, reason: 'expired' });
+  assert.deepEqual(await verifyNonce('k', nonce, 'b'.repeat(64), NOW, 600_000), { ok: false, reason: 'signature' }, 'bound to its device');
+  assert.deepEqual(await verifyNonce('k', 'a.b.c', device, NOW, 600_000), { ok: false, reason: 'malformed' });
+  // Play Integrity: URL-safe base64, no wrap, no padding, 16..500 bytes decoded. A '.' fails on every device.
+  assert.match(nonce, /^[A-Za-z0-9_-]+$/);
+  const decoded = Buffer.from(nonce, 'base64url').length;
+  assert.ok(decoded >= 16 && decoded <= 500, `decoded length ${decoded}`);
 });
 
 test('integrity: every field is checked', () => {
