@@ -14,7 +14,7 @@ on:
     inputs:
       tag:
         description: Release tag to attach the pack to
-        default: han-packs-v1
+        default: han-packs-v2
 
 permissions:
   contents: write
@@ -36,8 +36,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Pick the release
-        # han-packs-v1-r2 → han-packs-v1
-        run: echo "TAG=$(echo "$REF" | grep -oE '^han-packs-v[0-9]+')" >> "$GITHUB_ENV"
+        # han-packs-v2-r2 → han-packs-v2, which must be the release HanPackManager downloads from: a
+        # pack published under another version's tag would overwrite that version's file.
+        run: |
+          set -euo pipefail
+          tag=$(echo "$REF" | grep -oE '^han-packs-v[0-9]+') || { echo "::error::not a han-packs tag: $REF"; exit 1; }
+          version=$(grep -oE 'const val VERSION = [0-9]+' app/src/main/kotlin/io/zizai/ime/HanPackManager.kt | grep -oE '[0-9]+$')
+          [ "$tag" = "han-packs-v$version" ] || { echo "::error::$tag is not han-packs-v$version (HanPackManager.VERSION)"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Build the packs
         run: ./gradlew --no-configuration-cache :tools:han-dict-builder:run --args="--ext-out build/han-ext"

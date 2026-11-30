@@ -119,6 +119,13 @@ ZH_HANT_OVERRIDES = {
     "settings__localization__subtype_presets": "選擇語言",
     "settings__localization__subtype_presets_view_all": "所有語言",
 }
+# Upstream's Chinese About screen credits DevEmperor and gives their email; ours must say what the
+# English one says, or Chinese users write to the wrong person.
+_ZH_LANGUAGE.update({
+    "about__made_by": ("基于 DevEmperor 的 Dictate Keyboard，\\nFlorisBoard 的分支",
+                       "基於 DevEmperor 的 Dictate Keyboard，\\nFlorisBoard 的分支"),
+    "about__feedback__email": ("feedback@zizaikeyboard.com", "feedback@zizaikeyboard.com"),
+})
 for _key, (_hans, _hant) in _ZH_LANGUAGE.items():
     ZH_HANS_OVERRIDES[_key] = _hans
     ZH_HANT_OVERRIDES[_key] = _hant
@@ -142,7 +149,8 @@ CJK = "　-〿㐀-鿿＀-￯"
 
 def brand(text, keyboard_name, name):
     text = text.replace("Dictate Keyboard", keyboard_name)
-    text = re.sub(r"\bDictate\b", name, text)
+    # Right after an escaped line break (`\n\nDictate`) there is no word boundary, so match that too.
+    text = re.sub(r"(?:(?<=\\n)|\b)Dictate\b", name, text)
     if re.search(f"[{CJK}]", name):
         # Upstream's Chinese puts spaces around the Latin "Dictate"; next to Chinese text they now look
         # wrong ("离开 字在 即可"), so drop a space wherever it sits between the name and Chinese.

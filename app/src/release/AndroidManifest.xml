@@ -12,7 +12,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Dictate Cloud is off and the app is paid upfront: no in-app purchases (flag: cloud). -->
+    <!-- No in-app purchases while both Dictate Cloud (flag: cloud) and Zizai Pro (flag: zizaiAi, ADR-9) are
+         off. Turning zizaiAi on needs BILLING for the Pro subscription: delete this line then. -->
     <uses-permission android:name="com.android.vending.BILLING" tools:node="remove" />
 
     <!-- Only the floating button's AccessibilityService runs a microphone foreground service (flag: floatingButton). -->

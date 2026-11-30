@@ -25,11 +25,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       UPSTREAM: DevEmperor/DictateKeyboard
+      # Passed through the environment, never pasted into the script: a tag list is not shell code.
+      TAGS: ${{ inputs.tags }}
     steps:
       - name: Mirror each tag
         run: |
           set -euo pipefail
-          for tag in ${{ inputs.tags }}; do
+          for tag in $TAGS; do
+            if ! [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "::error::not a tag: $tag"; exit 1; fi
             echo "::group::$tag"
             work="$RUNNER_TEMP/$tag"
             mkdir -p "$work"
