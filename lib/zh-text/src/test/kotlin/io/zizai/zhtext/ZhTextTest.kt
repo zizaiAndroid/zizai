@@ -67,6 +67,16 @@ class ZhTextTest : FunSpec({
         ZhText.normalizePunctuation("他说「你好」", PunctuationLocale.MAINLAND) shouldBe "他说“你好”"
     }
 
+    test("emoji are not Chinese, apostrophes inside words stay, a finished sentence starts over") {
+        ZhText.normalizePunctuation("Great job 😂, really!", PunctuationLocale.MAINLAND) shouldBe "Great job 😂, really!"
+        ZhText.removeSpacesBetweenHan("😂 😂") shouldBe "😂 😂"
+        ZhText.removeSpacesBetweenHan("你 𠀀") shouldBe "你𠀀"
+        ZhText.normalizePunctuation("他說don’t", PunctuationLocale.TAIWAN) shouldBe "他說don’t"
+        ZhText.normalizePunctuation("你好。Hello.", PunctuationLocale.MAINLAND) shouldBe "你好。Hello."
+        ZhText.normalizePunctuation("你好\nHello.", PunctuationLocale.MAINLAND) shouldBe "你好\nHello."
+        ZhText.normalizePunctuation("好吗😂?", PunctuationLocale.MAINLAND) shouldBe "好吗😂？"
+    }
+
     test("CJK-Latin spacing") {
         ZhText.cjkLatinSpacing("用Kotlin写2个app") shouldBe "用 Kotlin 写 2 个 app"
         ZhText.cjkLatinSpacing("中文，English") shouldBe "中文，English"

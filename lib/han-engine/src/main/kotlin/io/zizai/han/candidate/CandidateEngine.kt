@@ -159,28 +159,33 @@ class CandidateEngine(
         return cost
     }
 
-    private val firsts = IntArray(MAX_WORD_SYLLABLES)
-    private val lasts = IntArray(MAX_WORD_SYLLABLES)
-
     /** A word found for a path, before its text is decoded: only the ones shown ever are. */
     private class WordHit(val word: Int, val score: Double, val end: Int)
 
     private fun toCandidate(h: WordHit) = Candidate(lexicon.wordText(h.word), h.end, CandidateKind.WORD, h.score)
 
-    /** Words exactly matching the path, best first, scored with [penalty]. */
+    /**
+     * The best [MAX_WORDS_PER_PATH] words exactly matching the path, best first, scored with [penalty].
+     * The lexicon lists them by syllable, not score, so a jianpin path like `sy` with thousands of words
+     * keeps the top ones by score (所以, 所有), not the first ones alphabetically.
+     */
     private fun words(edges: EdgeStack, depth: Int, penalty: Double, end: Int): List<WordHit> {
         if ((0 until depth).any { edges[it].kind == EdgeKind.RAW }) return emptyList()
-        for (i in 0 until depth) {
-            firsts[i] = edges[i].first
-            lasts[i] = edges[i].last
-        }
-        val out = ArrayList<WordHit>()
+        // Per call, not shared: the engine may serve the IME and a background caller at once.
+        val firsts = IntArray(depth) { edges[it].first }
+        val lasts = IntArray(depth) { edges[it].last }
+        val top = PriorityQueue<WordHit>(compareBy { it.score }) // worst on top
         lexicon.forEachWord(firsts, lasts, depth, true) { w ->
-            out += WordHit(w, lexicon.wordScore(w) / 16.0 - penalty, end)
-            out.size < MAX_WORDS_PER_PATH
+            val score = lexicon.wordScore(w) / 16.0 - penalty
+            if (top.size < MAX_WORDS_PER_PATH) {
+                top += WordHit(w, score, end)
+            } else if (score > top.peek().score) {
+                top.poll()
+                top += WordHit(w, score, end)
+            }
+            true
         }
-        out.sortByDescending { it.score }
-        return out
+        return top.sortedByDescending { it.score }
     }
 
     private fun bestWord(edges: EdgeStack, depth: Int): Pair<Int, Int>? {

@@ -543,10 +543,11 @@ class DefaultHanSession(
     private fun flipsCantonese() = settings().flipCantonese && cantonese != null
 
     override fun startReconversion(target: ReconversionTarget): KeyResult {
-        if (mode != SessionMode.IDLE) return KeyResult.NotHandled
+        if (mode != SessionMode.IDLE || target.text.isEmpty()) return KeyResult.NotHandled
         if (target.preferred.isNotEmpty() && target.text.codePointCount(0, target.text.length) > 1) {
             // A suspect word (他的 → 她的): its suggestions are the options, as Ctrl+F2's word flip has.
             val options = (listOf(target.text) + target.preferred).distinct()
+            if (options.size < 2) return KeyResult.NotHandled // the only suggestion is the word itself
             val r = Reconversion(target, emptyList(), options, 1, wholeWord = true, lex = this.lexicon)
             recon = r
             toneFilter = 0

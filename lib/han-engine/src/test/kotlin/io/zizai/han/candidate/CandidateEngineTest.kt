@@ -75,6 +75,12 @@ class CandidateEngineTest : FunSpec({
         }
     }
 
+    test("jianpin with hundreds of words keeps the most frequent, not the first alphabetically") {
+        for ((input, word) in listOf("sy" to "所以", "yy" to "原因", "zy" to "注意", "zj" to "自己", "zz" to "组织")) {
+            withClue(input) { texts(input, 30) shouldContain word }
+        }
+    }
+
     test("paging through every homophone of yi never materializes the whole list") {
         val total = lexicon.postingCount(Mandarin.syllables.idOf("yi"))
         total shouldBeGreaterThan 300

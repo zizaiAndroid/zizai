@@ -312,6 +312,12 @@ class HanSessionTest : FunSpec({
         w.text shouldBe "她的书"
     }
 
+    test("reconversion with nothing to offer is not handled, not a crash") {
+        val r = Rig()
+        r.session.startReconversion(ReconversionTarget("他的", 0, 2, preferred = listOf("他的"))) shouldBe KeyResult.NotHandled
+        r.session.startReconversion(ReconversionTarget("", 0, 0)) shouldBe KeyResult.NotHandled
+    }
+
     test("compact preset: ; and ' pick 2nd and 3rd, , and . page, holding Backspace cancels") {
         val compact = HanSettings(compact = true)
         fun rig() = FakeEditor().let { e -> e to DefaultHanSession(lexicon, settings = { compact }, editor = e) }

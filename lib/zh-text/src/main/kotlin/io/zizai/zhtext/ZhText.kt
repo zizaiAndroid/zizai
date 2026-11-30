@@ -24,7 +24,14 @@ object ZhText {
     /** CJK symbols and punctuation, and full-width forms (，。！ and the like). */
     fun isCjkPunctuation(c: Char): Boolean = c in '　'..'〿' || c in '＀'..'￯' || c in "“”‘’…—·"
 
-    private fun isCjk(c: Char) = isHan(c.code) || Character.isSurrogate(c) || isCjkPunctuation(c)
+    private fun isCjk(cp: Int) = isHan(cp) || (cp <= 0xFFFF && isCjkPunctuation(cp.toChar()))
+
+    /** The code point ending just before [end]: a surrogate pair counts as its character, not as two halves. */
+    private fun codePointBefore(text: CharSequence, end: Int): Int? =
+        if (end <= 0) null else Character.codePointBefore(text, end)
+
+    private fun codePointAt(text: CharSequence, index: Int): Int? =
+        if (index >= text.length) null else Character.codePointAt(text, index)
 
     /** Removes spaces (not line breaks) between two Han characters or CJK punctuation: `你 好 。` → `你好。`. */
     fun removeSpacesBetweenHan(text: String): String {
@@ -35,8 +42,9 @@ object ZhText {
             if (c == ' ' || c == '　' || c == '\t') {
                 var j = i
                 while (j < text.length && (text[j] == ' ' || text[j] == '　' || text[j] == '\t')) j++
-                val prev = out.lastOrNull()
-                val next = text.getOrNull(j)
+                // By code point: an emoji is a surrogate pair, and not Chinese text.
+                val prev = codePointBefore(out, out.length)
+                val next = codePointAt(text, j)
                 if (prev != null && next != null && isCjk(prev) && isCjk(next)) {
                     i = j
                     continue
@@ -63,12 +71,15 @@ object ZhText {
         var i = 0
         while (i < text.length) {
             val c = text[i]
-            if (isHan(c.code) || Character.isSurrogate(c)) sentenceHasHan = true
+            val cp = Character.codePointAt(text, i)
+            if (isHan(cp)) sentenceHasHan = true
+            // A sentence already ended, or a new line, starts over: `你好。Hello.` keeps its Latin full stop.
+            if (c in "。？！\n") sentenceHasHan = false
             val prev = out.lastOrNull()
-            val afterCjk = prev != null && isCjk(prev)
+            val afterCjk = codePointBefore(out, out.length)?.let(::isCjk) == true
             var j = i + 1
             while (text.getOrNull(j) == ' ') j++
-            val beforeCjk = text.getOrNull(j)?.let(::isCjk) == true
+            val beforeCjk = codePointAt(text, j)?.let(::isCjk) == true
             val betweenDigits = prev?.isDigit() == true && text.getOrNull(i + 1)?.isDigit() == true
             // A Chinese sentence that ends on a Latin word still ends with 。: `参加Google I/O.`
             val endsChineseSentence = sentenceHasHan && c in ".?!" &&
@@ -93,7 +104,14 @@ object ZhText {
                 if (text.getOrNull(i) == ' ') i++
                 continue
             }
-            val nextIsCjk = text.getOrNull(i + 1)?.let(::isCjk) == true
+            if (Character.charCount(cp) == 2) {
+                out.appendCodePoint(cp)
+                i += 2
+                continue
+            }
+            val nextIsCjk = codePointAt(text, i + 1)?.let(::isCjk) == true
+            // An apostrophe inside a word (don’t) is not a closing quote.
+            val inWord = prev?.isLetter() == true && text.getOrNull(i + 1)?.isLetter() == true
             if (c == '"' && (afterCjk || nextIsCjk)) {
                 out.append(if (corner) (if (doubleOpen) '「' else '」') else (if (doubleOpen) '“' else '”'))
                 doubleOpen = !doubleOpen
@@ -105,7 +123,7 @@ object ZhText {
                     corner && c == '“' -> '「'
                     corner && c == '”' -> '」'
                     corner && c == '‘' -> '『'
-                    corner && c == '’' -> '』'
+                    corner && c == '’' && !inWord -> '』'
                     !corner && c == '「' -> '“'
                     !corner && c == '」' -> '”'
                     !corner && c == '『' -> '‘'
