@@ -53,9 +53,11 @@ object Proofreader {
             text.codePoints().anyMatch(ZhText::isHan)
 
     /** Asks the chosen model about [text]; validated suspects, or empty on any failure. */
-    suspend fun check(prefs: ZizaiPrefs, text: String): List<Suspect> = runCatching {
+    suspend fun check(prefs: ZizaiPrefs, text: String): List<Suspect> = try {
         val app by FlorisPreferenceStore
         val account = app.dictate.providerAccounts.get().getOrEmpty(prefs.proofreadProvider)
+        // The provider's key was removed: the settings show proofreading as off, so nothing is sent.
+        if (account.apiKey.isBlank() && !account.isCustom) return emptyList()
         val preset = when {
             account.isCustom -> ProviderRegistry.custom(account.customBaseUrl, realtime = account.customRealtime)
             else -> ProviderRegistry.byId(account.providerId)
@@ -80,5 +82,9 @@ object Proofreader {
             ),
         ).text
         Proofreading.parse(text, answer)
-    }.getOrDefault(emptyList())
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e // a newer dictation replaced this one; its result must not be overwritten with nothing
+    } catch (e: Exception) {
+        emptyList()
+    }
 }

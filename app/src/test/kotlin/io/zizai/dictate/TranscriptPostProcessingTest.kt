@@ -31,6 +31,12 @@ class TranscriptPostProcessingTest {
     }
 
     @Test
+    fun `Japanese dictation is left alone`() {
+        assertEquals("駅で電話してください。", process("駅で電話してください。"))
+        assertEquals("「こんにちは」と言った", process("「こんにちは」と言った"))
+    }
+
+    @Test
     fun `numbers and English inside Chinese are kept`() {
         assertEquals("会议在10:30，大约1,000人参加Google I/O。", process("會議在10:30, 大約1,000人參加Google I/O."))
     }

@@ -14,6 +14,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.os.UserManagerCompat
 import io.zizai.han.candidate.LearnedDictionary
 import io.zizai.han.reading.Cantonese
 import java.io.File
@@ -66,7 +67,14 @@ object HanUserDictionary {
 
         fun loaded(): LearnedDictionary? = dict
 
-        fun get(context: Context): LearnedDictionary = dict ?: synchronized(this) {
+        /**
+         * Before the first unlock the file can't be read and looks absent: an empty dictionary cached
+         * then would be saved over the real one later. So until unlock, an empty one that is never saved.
+         */
+        private fun beforeUnlock(context: Context): LearnedDictionary? =
+            if (UserManagerCompat.isUserUnlocked(context.applicationContext)) null else create()
+
+        fun get(context: Context): LearnedDictionary = dict ?: beforeUnlock(context) ?: synchronized(this) {
             dict ?: create().also { d ->
                 val f = File(File(context.applicationContext.filesDir, "zizai"), name)
                 file = f

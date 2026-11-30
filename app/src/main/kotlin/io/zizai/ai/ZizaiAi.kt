@@ -31,6 +31,7 @@ import io.zizai.ZizaiFlags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -81,6 +82,9 @@ object ZizaiAi {
         if (!enabled) return
         ProviderRegistry.extraPresets = listOf(preset)
         scope.launch {
+            // Not before the settings have loaded (or before first unlock, when they can't): until then
+            // they read as defaults, and a token stored over them would be lost.
+            (appContext as? dev.patrickgold.florisboard.FlorisApplication)?.preferenceStoreLoaded?.first { it } ?: return@launch
             runCatching {
                 val inUse = prefs.dictate.rewordingProviderId.get() == PROVIDER_ID ||
                     prefs.dictate.transcriptionProviderId.get() == PROVIDER_ID

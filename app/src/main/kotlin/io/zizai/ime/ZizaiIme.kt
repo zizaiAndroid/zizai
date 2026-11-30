@@ -68,7 +68,8 @@ class ZizaiIme(private val ims: InputMethodService) : KeyRouterHost {
     private val keyboardManager by ims.keyboardManager()
     private val editorInstance by ims.editorInstance()
     private val appPrefs by FlorisPreferenceStore
-    private val prefs by lazy { ZizaiPrefs.get(ims) } // lazy: the service has no context while constructing
+    // A getter, not lazy: before the first unlock this is a stand-in, and the service outlives the unlock.
+    private val prefs: ZizaiPrefs get() = ZizaiPrefs.get(ims)
     private val editor = EditorBridge(ims)
     private val hardware = HardwareMode(ims)
     private val router = KeyRouter(this)

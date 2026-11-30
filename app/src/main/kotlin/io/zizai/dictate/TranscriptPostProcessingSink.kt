@@ -67,11 +67,18 @@ class TranscriptPostProcessingSink(private val inner: DictationSink, private val
             cjkLatinSpacing: Boolean,
         ): String {
             if (text.isEmpty() || text.codePoints().noneMatch(ZhText::isHan)) return text
+            // Japanese (SenseVoice recognizes it too): its kanji are not Chinese to convert (駅 is not 驿),
+            // nor its 「」 quotes. Kana gives it away.
+            if (text.codePoints().anyMatch(::isKana)) return text
             var t = ZhText.removeSpacesBetweenHan(text)
             t = ZhText.normalizePunctuation(t, locale)
             if (converter != null) t = converter.convert(t, script)
             if (cjkLatinSpacing) t = ZhText.cjkLatinSpacing(t)
             return t
+        }
+
+        private fun isKana(cp: Int): Boolean = Character.UnicodeScript.of(cp).let {
+            it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA
         }
     }
 }

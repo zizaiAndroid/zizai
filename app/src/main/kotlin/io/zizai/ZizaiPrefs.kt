@@ -12,6 +12,7 @@ package io.zizai
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.os.UserManagerCompat
 import io.zizai.han.parse.Fuzzy
 import io.zizai.han.parse.PinyinScheme
 import io.zizai.zhtext.PunctuationLocale
@@ -171,9 +172,23 @@ class ZizaiPrefs private constructor(private val sp: SharedPreferences) {
 
         @Volatile private var instance: ZizaiPrefs? = null
 
-        fun get(context: Context): ZizaiPrefs = instance ?: synchronized(this) {
-            instance ?: ZizaiPrefs(context.applicationContext.getSharedPreferences("zizai", Context.MODE_PRIVATE))
-                .also { instance = it }
+        @Volatile private var beforeUnlock: ZizaiPrefs? = null
+
+        /**
+         * The settings. Before the first unlock after a reboot (Direct Boot: the keyboard runs on the
+         * lock screen) credential-encrypted storage can't be opened at all, so until then this is a
+         * stand-in in device-protected storage, with the defaults; it is never cached as the real one.
+         */
+        fun get(context: Context): ZizaiPrefs = instance ?: run {
+            val app = context.applicationContext
+            if (!UserManagerCompat.isUserUnlocked(app)) {
+                return beforeUnlock ?: ZizaiPrefs(
+                    app.createDeviceProtectedStorageContext().getSharedPreferences("zizai_before_unlock", Context.MODE_PRIVATE),
+                ).also { beforeUnlock = it }
+            }
+            synchronized(this) {
+                instance ?: ZizaiPrefs(app.getSharedPreferences("zizai", Context.MODE_PRIVATE)).also { instance = it }
+            }
         }
     }
 }

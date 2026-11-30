@@ -11,9 +11,10 @@
 package io.zizai.nlp
 
 import android.content.Context
-import org.json.JSONObject
+import androidx.core.os.UserManagerCompat
 import java.io.File
 import kotlin.math.pow
+import org.json.JSONObject
 
 /**
  * The dictionary words the user has actually written, per language, so word completion can put them
@@ -115,19 +116,24 @@ object WordHistory {
         File(File(context.filesDir, "zizai"), "word_history_${lang.replace(Regex("[^A-Za-z0-9_-]"), "_")}.json")
 
     /** Must hold the lock. */
-    private fun load(context: Context, lang: String): HashMap<String, Entry> = byLang.getOrPut(lang) {
-        val out = HashMap<String, Entry>()
-        runCatching {
-            val file = fileFor(context, lang)
-            if (file.exists()) {
-                val json = JSONObject(file.readText())
-                for (key in json.keys()) {
-                    val arr = json.getJSONArray(key)
-                    out[key] = Entry(arr.getDouble(0), arr.getLong(1))
+    private fun load(context: Context, lang: String): HashMap<String, Entry> {
+        // Before the first unlock the file looks absent; a map cached then would be saved over it.
+        // Until unlock, a throwaway map that is never in byLang, so never saved.
+        if (!UserManagerCompat.isUserUnlocked(context.applicationContext)) return HashMap()
+        return byLang.getOrPut(lang) {
+            val out = HashMap<String, Entry>()
+            runCatching {
+                val file = fileFor(context, lang)
+                if (file.exists()) {
+                    val json = JSONObject(file.readText())
+                    for (key in json.keys()) {
+                        // One bad entry costs that entry, not the whole history.
+                        runCatching { json.getJSONArray(key).let { out[key] = Entry(it.getDouble(0), it.getLong(1)) } }
+                    }
                 }
             }
+            out
         }
-        out
     }
 
     private fun scheduleSave(context: Context) {
