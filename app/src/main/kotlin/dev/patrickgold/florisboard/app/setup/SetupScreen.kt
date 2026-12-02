@@ -456,7 +456,7 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
                 onOpenServerEditor = { openProviderEditor(ProviderSetupHandoff.ADD_CUSTOM) },
             )
         },
-        FlorisStep(
+        if (io.zizai.ZizaiFlags.floatingButton) FlorisStep( // ZIZAI-HOOK: not even reachable with Back
             id = Steps.FloatingButton.id,
             title = stringRes(R.string.setup__floating_button__title),
             icon = Icons.Default.Adjust,
@@ -491,7 +491,7 @@ private fun PreferenceUiScope<FlorisPreferenceModel>.steps(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        },
+        } else null, // ZIZAI-HOOK
         FlorisStep(
             id = Steps.FinishUp.id,
             title = stringRes(R.string.setup__finish_up__title),

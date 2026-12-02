@@ -1,3 +1,4 @@
+// Modified by Zizai contributors, 2026 (Apache-2.0 §4(b)).
 /*
  * Copyright (C) 2022-2025 The FlorisBoard Contributors
  *
@@ -65,7 +66,7 @@ data class QuickActionArrangement(
     }
 
     companion object {
-        val Default = QuickActionArrangement(
+        val Default = io.zizai.ZizaiFlags.withoutDisabledActions(QuickActionArrangement( // ZIZAI-HOOK: no Translate/GIF while off
             // Dictate's flagship action: the AI voice panel is always one tap away in the Smartbar.
             stickyAction = QuickAction.InsertKey(TextKeyData.IME_UI_MODE_DICTATE),
             // Four bands (issue #402): the dictation loop, then the other panels that insert something,
@@ -177,7 +178,7 @@ data class QuickActionArrangement(
             ),
             hiddenActions = listOf(
             ),
-        )
+        )) // ZIZAI-HOOK
     }
 
     object Serializer : PreferenceSerializer<QuickActionArrangement> {
@@ -194,7 +195,7 @@ data class QuickActionArrangement(
 
         override fun deserialize(value: String): QuickActionArrangement {
             val raw: QuickActionArrangement = QuickActionJsonConfig.decodeFromString(value)
-            fun QuickAction.isRemoved() = this is QuickAction.InsertKey && data.code in REMOVED_ACTION_CODES
+            fun QuickAction.isRemoved() = this is QuickAction.InsertKey && (data.code in REMOVED_ACTION_CODES || io.zizai.ZizaiFlags.isDisabledAction(data.code)) // ZIZAI-HOOK
             val stored = raw.copy(
                 stickyAction = raw.stickyAction?.takeUnless { it.isRemoved() },
                 dynamicActions = raw.dynamicActions.filterNot { it.isRemoved() },

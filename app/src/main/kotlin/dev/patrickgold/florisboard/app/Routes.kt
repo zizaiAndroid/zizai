@@ -118,7 +118,7 @@ inline fun <reified T : Any> NavGraphBuilder.composableWithDeepLink(
         "faulty class: $kClass with annotations ${kClass.annotations}"
     }
     composable<T>(
-        deepLinks = listOf(navDeepLink<T>(basePath = "ui://florisboard/${deeplink.path}")),
+        deepLinks = if (io.zizai.ZizaiFlags.allowsRoute(kClass.objectInstance)) listOf(navDeepLink<T>(basePath = "ui://florisboard/${deeplink.path}")) else emptyList(), // ZIZAI-HOOK: no way in to features switched off
         content = content,
     )
 }

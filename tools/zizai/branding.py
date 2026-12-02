@@ -40,6 +40,8 @@ EN_OVERRIDES = {
     "about__made_by": "Based on Dictate Keyboard by DevEmperor,\\na fork of FlorisBoard",
     # Forwarded by Cloudflare Email Routing on zizaikeyboard.com.
     "about__feedback__email": "feedback@zizaikeyboard.com",
+    # GIF search is off in v1 (flag: gif): the section can't promise it.
+    "settings__media__title": "Emojis &amp; Stickers",
     "florisboard__repo_url": REPO,
     "florisboard__website_url": REPO,
     "florisboard__issue_tracker_url": f"{REPO}/issues",
@@ -125,6 +127,8 @@ _ZH_LANGUAGE.update({
     "about__made_by": ("基于 DevEmperor 的 Dictate Keyboard，\\nFlorisBoard 的分支",
                        "基於 DevEmperor 的 Dictate Keyboard，\\nFlorisBoard 的分支"),
     "about__feedback__email": ("feedback@zizaikeyboard.com", "feedback@zizaikeyboard.com"),
+    # GIF search is off in v1 (flag: gif): the section can't promise it.
+    "settings__media__title": ("表情符号和贴纸", "表情符號和貼紙"),
 })
 for _key, (_hans, _hant) in _ZH_LANGUAGE.items():
     ZH_HANS_OVERRIDES[_key] = _hans

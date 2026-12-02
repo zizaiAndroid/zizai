@@ -111,6 +111,7 @@
     <string name="settings__localization__subtype_presets_view_all" comment="View all presets button">All languages</string>
     <string name="settings__localization__suggested_subtype_presets" comment="Suggested presets title">Popular languages</string>
     <string name="settings__localization__suggested_subtype_presets_none_found" comment="Suggested presets none found">No suggestions. Use the button below to see every language.</string>
+    <string name="settings__media__title">Emojis &amp; Stickers</string>
     <string name="setup__finish_up__add_key_hint">Tip: you haven\'t added an AI key yet. Add one anytime in Settings → Zizai → AI providers to start dictating.</string>
     <string name="setup__finish_up__finish_btn">Start using Zizai</string>
     <string name="setup__grant_mic_permission__description" comment="Onboarding: ask for microphone permission for dictation">Zizai needs microphone access to record your voice for transcription.</string>

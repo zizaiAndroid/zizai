@@ -157,7 +157,7 @@ class FlorisApplication : Application() {
             preferenceStoreLoaded.value = true
             // Keep the Wear OS companion's settings snapshot fresh: re-publish whenever a watch-relevant
             // phone setting changes (#106), so the watch reflects accent/provider/key/prompt automatically.
-            DictateWearPublisher.startPublishingOnChange(this@FlorisApplication, scope)
+            if (io.zizai.ZizaiFlags.wear) DictateWearPublisher.startPublishingOnChange(this@FlorisApplication, scope) // ZIZAI-HOOK: no watch app, so nothing to send it (API keys included)
         }
         extensionManager.value.init()
         clipboardManager.value.initializeForContext(this)

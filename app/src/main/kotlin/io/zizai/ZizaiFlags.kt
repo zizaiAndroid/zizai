@@ -11,7 +11,10 @@
 package io.zizai
 
 import dev.patrickgold.florisboard.BuildConfig
+import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.Routes
+import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickAction
+import dev.patrickgold.florisboard.ime.smartbar.quickaction.QuickActionArrangement
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 
 /**
@@ -66,15 +69,37 @@ object ZizaiFlags {
     /** The package name backups must come from to be restored. */
     const val PACKAGE_NAME = "io.zizai.keyboard"
 
-    /** Drops the Smartbar actions of features that are switched off; [codeOf] reads an action's key code. */
-    fun <T> filterQuickActions(actions: List<T>, codeOf: (T) -> Int): List<T> = actions.filterNot {
-        val code = codeOf(it)
+    /** Whether a Smartbar action's key code belongs to a feature that is switched off. */
+    fun isDisabledAction(code: Int): Boolean =
         (!translate && code == KeyCode.TRANSLATE) || (!gif && code == KeyCode.IME_UI_MODE_GIF)
+
+    /** Drops the Smartbar actions of features that are switched off; [codeOf] reads an action's key code. */
+    fun <T> filterQuickActions(actions: List<T>, codeOf: (T) -> Int): List<T> = actions.filterNot { isDisabledAction(codeOf(it)) }
+
+    /**
+     * The default Smartbar arrangement without the actions of features that are off. The default is the
+     * registry every actions list is built from (the editor, the sticky slot, second actions), so
+     * filtering it here removes them from all of those.
+     */
+    fun withoutDisabledActions(arrangement: QuickActionArrangement): QuickActionArrangement {
+        fun QuickAction.off() = this is QuickAction.InsertKey && isDisabledAction(data.code)
+        return arrangement.copy(
+            stickyAction = arrangement.stickyAction?.takeUnless { it.off() },
+            dynamicActions = arrangement.dynamicActions.filterNot { it.off() },
+            hiddenActions = arrangement.hiddenActions.filterNot { it.off() },
+        )
     }
 
-    /** Whether a settings-search result points at something that is shown. */
-    fun allowsSearchEntry(route: Any?, anchor: String?): Boolean =
-        allowsRoute(route) && (upstreamReleaseNotes || anchor != "about__whats_new__title")
+    /**
+     * Whether a settings-search result points at something that is shown: not a screen of a feature
+     * that is off, and not a row of one on a screen that is on (the Floating Button and Wear rows of
+     * the Dictate screen, the GIF group of the Media screen).
+     */
+    fun allowsSearchEntry(route: Any?, anchor: String?, titleRes: Int = 0): Boolean =
+        allowsRoute(route) && (upstreamReleaseNotes || anchor != "about__whats_new__title") &&
+            (floatingButton || anchor != "dictate__floating_button_enable_title") &&
+            (wear || anchor != "dictate__wear_title") &&
+            (gif || (anchor?.startsWith("prefs__media__gif") != true && titleRes != R.string.prefs__media__gif__title))
 
     /** Whether a settings route belongs to a feature that is switched on. */
     fun allowsRoute(route: Any?): Boolean = when (route) {
@@ -82,6 +107,7 @@ object ZizaiFlags {
         Routes.Settings.DictateFloatingButton, Routes.Settings.DictateFloatingButtonApps -> floatingButton
         Routes.Settings.Translation -> translate
         Routes.Settings.DictateWear -> wear
+        Routes.Settings.ZizaiPro -> zizaiAi
         else -> true
     }
 }

@@ -1,3 +1,4 @@
+// Modified by Zizai contributors, 2026 (Apache-2.0 §4(b)).
 /*
  * Copyright (C) 2026 DevEmperor (Dictate)
  *
@@ -182,7 +183,7 @@ fun LegacyActionRowSetting() {
         // When there is no room left (MAX_TOTAL) the chips are greyed out and tapping one explains (via a
         // tooltip) that a button must be removed first, rather than silently doing nothing. Since #226 the
         // cap is two full rows, which is every action there is — so this only bites once a 21st is added.
-        val available = LegacyEditAction.entries.filter { it !in items }
+        val available = LegacyEditAction.entries.filter { it !in items && (io.zizai.ZizaiFlags.gif || it != LegacyEditAction.GIF) } // ZIZAI-HOOK: no GIF button while GIF search is off
         val full = items.size >= LegacyEditAction.MAX_TOTAL
         if (available.isNotEmpty()) {
             Text(
